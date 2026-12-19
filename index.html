@@ -1,0 +1,296 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Daftar Harga</title>
+<style>
+  :root { --bg:#f2f5f3; --card:#fff; --fg:#14201c; --muted:#5b6a64; --line:#d9e1dd; --accent:#0b7a5e; --accent-fg:#fff; --danger:#b3261e; --soft:#e4efe9; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg:#0e1513; --card:#16211e; --fg:#e6eeea; --muted:#9aaba4; --line:#26342f; --accent:#4fd1a5; --accent-fg:#06231a; --danger:#ff8a80; --soft:#1c2c27; color-scheme:dark; }
+  }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--fg); font:15px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif; padding:20px 16px 72px; }
+  .wrap { max-width:680px; margin:0 auto; display:flex; flex-direction:column; gap:14px; }
+  h1 { font-size:1.7rem; line-height:1.15; margin:0; }
+  .sub { color:var(--muted); margin:4px 0 0; }
+  .bar { display:flex; gap:8px; flex-wrap:wrap; }
+  input, select, button { font:inherit; color:var(--fg); background:var(--card); border:1px solid var(--line); border-radius:8px; padding:10px 12px; min-width:0; }
+  input:focus-visible, select:focus-visible, button:focus-visible { outline:2px solid var(--accent); outline-offset:1px; }
+  input[type=search] { flex:1 1 160px; }
+  select { flex:0 1 180px; }
+  button { cursor:pointer; font-weight:600; }
+  button.primary { background:var(--accent); color:var(--accent-fg); border-color:var(--accent); }
+  button.danger { color:var(--danger); }
+  button:disabled { opacity:.55; cursor:default; }
+  [hidden] { display:none !important; }
+  .group { margin:10px 0 0; font-size:.78rem; letter-spacing:.08em; text-transform:uppercase; color:var(--muted); font-weight:700; }
+  .list { display:flex; flex-direction:column; border:1px solid var(--line); border-radius:10px; background:var(--card); overflow:hidden; margin-top:6px; }
+  .row { display:flex; gap:12px; justify-content:space-between; align-items:flex-start; padding:12px 14px; border-top:1px solid var(--line); }
+  .row:first-child { border-top:0; }
+  .row > div { min-width:0; }
+  .name { font-weight:700; overflow-wrap:anywhere; }
+  .note { color:var(--muted); font-size:.85rem; overflow-wrap:anywhere; }
+  .price { font-weight:700; color:var(--accent); white-space:nowrap; font-variant-numeric:tabular-nums; }
+  .right { text-align:right; display:flex; flex-direction:column; align-items:flex-end; gap:6px; }
+  .acts { display:flex; gap:6px; flex-wrap:wrap; justify-content:flex-end; }
+  .acts button { padding:6px 10px; font-size:.85rem; }
+  .panel { background:var(--soft); border:1px solid var(--line); border-radius:10px; padding:12px; display:grid; grid-template-columns:1fr 1fr; gap:8px; }
+  .panel .full { grid-column:1/-1; }
+  .panel .acts { grid-column:1/-1; justify-content:flex-start; }
+  .panel .acts button { padding:10px 14px; font-size:1rem; }
+  .state { text-align:center; color:var(--muted); padding:36px 8px; }
+  .msg { color:var(--danger); font-size:.9rem; min-height:1.2em; }
+  .tag { font-size:.8rem; color:var(--muted); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1 id="judul">Daftar Harga</h1>
+    <p class="sub" id="subjudul" hidden></p>
+  </header>
+
+  <div class="bar">
+    <input type="search" id="cari" placeholder="Cari barang" aria-label="Cari barang">
+    <select id="kategori" aria-label="Filter kategori"><option value="">Semua kategori</option></select>
+  </div>
+
+  <div class="bar">
+    <button id="btnEdit" type="button">Mode edit</button>
+    <button id="btnTambah" type="button" class="primary" hidden>+ Tambah barang</button>
+  </div>
+
+  <div class="panel" id="panelJudul" hidden>
+    <input class="full" id="fJudul" placeholder="Judul halaman" aria-label="Judul halaman">
+    <input class="full" id="fSub" placeholder="Keterangan di bawah judul, misalnya: Harga per 19 Desember" aria-label="Keterangan">
+    <div class="acts"><button id="btnJudul" type="button">Simpan judul</button></div>
+  </div>
+
+  <form class="panel" id="panelItem" hidden>
+    <input class="full" id="fNama" placeholder="Nama barang" aria-label="Nama barang" required>
+    <input id="fKat" placeholder="Kategori" aria-label="Kategori" list="daftarKat">
+    <datalist id="daftarKat"></datalist>
+    <input id="fSatuan" placeholder="Satuan (kg, botol)" aria-label="Satuan">
+    <input id="fHarga" type="number" inputmode="numeric" min="0" placeholder="Harga (Rp)" aria-label="Harga" required>
+    <input id="fCat" placeholder="Catatan (opsional)" aria-label="Catatan">
+    <div class="acts">
+      <button type="submit" class="primary" id="btnSimpan">Simpan</button>
+      <button type="button" id="btnBatal">Batal</button>
+    </div>
+  </form>
+
+  <div class="msg" id="msg" role="status"></div>
+  <div id="daftar"></div>
+  <div class="bar" id="seedBar" hidden>
+    <button id="btnSeed" type="button">Isi dengan contoh barang</button>
+  </div>
+  <div class="tag" id="status"></div>
+</div>
+
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+import { getFirestore, collection, doc, onSnapshot, addDoc, setDoc, deleteDoc, writeBatch }
+  from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+
+const firebaseConfig = {
+  apiKey: "AIzaSyB_n8wiSlip3t5fig_OFD0F-9Dsv_LEOf8",
+  authDomain: "daftar-harga-56395.firebaseapp.com",
+  projectId: "daftar-harga-56395",
+  storageBucket: "daftar-harga-56395.firebasestorage.app",
+  messagingSenderId: "539965790513",
+  appId: "1:539965790513:web:46782bdb6ff1f09258f810"
+};
+
+const MATA_UANG = "Rp";
+const CONTOH = [
+  { nama: "Beras 5 kg", kategori: "Sembako", harga: 68000, satuan: "karung", catatan: "" },
+  { nama: "Minyak goreng 1 L", kategori: "Sembako", harga: 18000, satuan: "botol", catatan: "" },
+  { nama: "Gula pasir 1 kg", kategori: "Sembako", harga: 17500, satuan: "kg", catatan: "" },
+  { nama: "Telur ayam", kategori: "Sembako", harga: 29000, satuan: "kg", catatan: "Harga naik turun" },
+  { nama: "Kopi sachet", kategori: "Minuman", harga: 2000, satuan: "sachet", catatan: "" },
+  { nama: "Teh botol", kategori: "Minuman", harga: 5000, satuan: "botol", catatan: "" },
+  { nama: "Mi instan", kategori: "Makanan", harga: 3500, satuan: "bungkus", catatan: "" }
+];
+
+const app = initializeApp(firebaseConfig);
+const db = getFirestore(app);
+const $ = (s) => document.querySelector(s);
+
+let items = [], loaded = false, editMode = false, editingId = null, confirmId = null;
+
+const rp = (n) => MATA_UANG + " " + Number(n || 0).toLocaleString("id-ID");
+function h(tag, cls, text) {
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  if (text != null) e.textContent = text;
+  return e;
+}
+const say = (t) => { $("#msg").textContent = t || ""; };
+
+function renderList() {
+  const box = $("#daftar");
+  box.replaceChildren();
+  const q = $("#cari").value.toLowerCase().trim();
+  const fk = $("#kategori").value;
+  const rows = items
+    .filter(d => (!q || ((d.nama || "") + " " + (d.catatan || "")).toLowerCase().includes(q)) && (!fk || d.kategori === fk))
+    .sort((a, b) => (a.nama || "").localeCompare(b.nama || "", "id"));
+
+  $("#seedBar").hidden = !(loaded && editMode && items.length === 0);
+
+  if (!loaded) { box.appendChild(h("div", "state", "Memuat daftar harga...")); return; }
+  if (!rows.length) {
+    box.appendChild(h("div", "state", items.length
+      ? "Tidak ada barang yang cocok."
+      : "Belum ada barang. Tekan Mode edit, lalu Tambah barang."));
+    return;
+  }
+  const groups = {};
+  rows.forEach(d => { const k = d.kategori || "Lainnya"; (groups[k] = groups[k] || []).push(d); });
+  Object.keys(groups).sort((a, b) => a.localeCompare(b, "id")).forEach(k => {
+    box.appendChild(h("div", "group", k));
+    const list = h("div", "list");
+    groups[k].forEach(d => {
+      const row = h("div", "row");
+      const left = h("div");
+      left.appendChild(h("div", "name", d.nama));
+      if (d.catatan) left.appendChild(h("div", "note", d.catatan));
+      const right = h("div", "right");
+      right.appendChild(h("div", "price", rp(d.harga)));
+      if (d.satuan) right.appendChild(h("div", "note", "per " + d.satuan));
+      if (editMode) {
+        const acts = h("div", "acts");
+        if (confirmId === d.id) {
+          const ya = h("button", "danger", "Ya, hapus"); ya.type = "button";
+          ya.onclick = () => hapus(d.id);
+          const no = h("button", null, "Batal"); no.type = "button";
+          no.onclick = () => { confirmId = null; renderList(); };
+          acts.append(ya, no);
+        } else {
+          const ubah = h("button", null, "Ubah"); ubah.type = "button";
+          ubah.onclick = () => bukaForm(d);
+          const del = h("button", "danger", "Hapus"); del.type = "button";
+          del.onclick = () => { confirmId = d.id; renderList(); };
+          acts.append(ubah, del);
+        }
+        right.appendChild(acts);
+      }
+      row.append(left, right);
+      list.appendChild(row);
+    });
+    box.appendChild(list);
+  });
+}
+
+function renderKategori() {
+  const sel = $("#kategori"), cur = sel.value;
+  const kats = [...new Set(items.map(d => d.kategori).filter(Boolean))].sort();
+  sel.replaceChildren(new Option("Semua kategori", ""));
+  kats.forEach(k => sel.appendChild(new Option(k, k)));
+  sel.value = kats.includes(cur) ? cur : "";
+  const dl = $("#daftarKat"); dl.replaceChildren();
+  kats.forEach(k => { const o = document.createElement("option"); o.value = k; dl.appendChild(o); });
+}
+
+function syncChrome() {
+  $("#btnEdit").textContent = editMode ? "Selesai edit" : "Mode edit";
+  $("#btnTambah").hidden = !editMode;
+  $("#panelJudul").hidden = !editMode;
+  if (!editMode) { $("#panelItem").hidden = true; editingId = null; confirmId = null; }
+}
+
+function bukaForm(d) {
+  editingId = d ? d.id : null;
+  $("#fNama").value = d ? d.nama || "" : "";
+  $("#fKat").value = d ? d.kategori || "" : ($("#kategori").value || "");
+  $("#fSatuan").value = d ? d.satuan || "" : "";
+  $("#fHarga").value = d ? d.harga : "";
+  $("#fCat").value = d ? d.catatan || "" : "";
+  $("#panelItem").hidden = false;
+  $("#fNama").focus();
+  $("#panelItem").scrollIntoView({ block: "nearest" });
+}
+
+async function guard(fn) {
+  say("");
+  try { await fn(); return true; }
+  catch (e) {
+    console.error(e);
+    say("Gagal menyimpan. Periksa koneksi internet dan aturan Firestore, lalu coba lagi.");
+    return false;
+  }
+}
+
+async function hapus(id) {
+  confirmId = null;
+  await guard(() => deleteDoc(doc(db, "items", id)));
+}
+
+$("#panelItem").addEventListener("submit", async (ev) => {
+  ev.preventDefault();
+  const btn = $("#btnSimpan");
+  const data = {
+    nama: $("#fNama").value.trim(), kategori: $("#fKat").value.trim(), satuan: $("#fSatuan").value.trim(),
+    harga: Number($("#fHarga").value) || 0, catatan: $("#fCat").value.trim()
+  };
+  if (!data.nama) { say("Nama barang harus diisi."); return; }
+  btn.disabled = true;
+  const ok = await guard(() => editingId
+    ? setDoc(doc(db, "items", editingId), data)
+    : addDoc(collection(db, "items"), data));
+  btn.disabled = false;
+  if (ok) { $("#panelItem").hidden = true; editingId = null; }
+});
+$("#btnBatal").onclick = () => { $("#panelItem").hidden = true; editingId = null; say(""); };
+$("#btnEdit").onclick = () => { editMode = !editMode; syncChrome(); renderList(); };
+$("#btnTambah").onclick = () => bukaForm(null);
+$("#btnJudul").onclick = async () => {
+  const b = $("#btnJudul"); b.disabled = true;
+  await guard(() => setDoc(doc(db, "meta", "toko"), { judul: $("#fJudul").value.trim(), sub: $("#fSub").value.trim() }));
+  b.disabled = false;
+};
+$("#btnSeed").onclick = async () => {
+  const b = $("#btnSeed"); b.disabled = true;
+  await guard(async () => {
+    const batch = writeBatch(db);
+    CONTOH.forEach(d => batch.set(doc(collection(db, "items")), d));
+    await batch.commit();
+  });
+  b.disabled = false;
+};
+$("#cari").oninput = renderList;
+$("#kategori").onchange = renderList;
+
+function setJudul(j, s) {
+  $("#judul").textContent = j || "Daftar Harga";
+  document.title = j || "Daftar Harga";
+  $("#subjudul").textContent = s || "";
+  $("#subjudul").hidden = !s;
+  if (document.activeElement !== $("#fJudul")) $("#fJudul").value = j || "";
+  if (document.activeElement !== $("#fSub")) $("#fSub").value = s || "";
+}
+
+renderList();
+const timer = setTimeout(() => {
+  if (!loaded) $("#status").textContent = "Daftar belum bisa dimuat. Periksa koneksi internet.";
+}, 10000);
+
+onSnapshot(collection(db, "items"), (snap) => {
+  items = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+  if (!snap.metadata.fromCache) { clearTimeout(timer); $("#status").textContent = ""; }
+  loaded = true;
+  renderKategori(); renderList();
+}, (err) => {
+  console.error(err);
+  clearTimeout(timer); loaded = true; renderList();
+  $("#status").textContent = "Daftar tidak bisa dimuat. Pastikan aturan Firestore sudah dipublikasikan.";
+});
+
+onSnapshot(doc(db, "meta", "toko"), (s) => {
+  const d = s.exists() ? s.data() : {};
+  setJudul(d.judul, d.sub);
+}, () => {});
+</script>
+</body>
+</html>
